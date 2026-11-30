@@ -1,0 +1,14 @@
+# Secrets — never commit
+.env
+
+# Local runtime data (created on first run): grocery/chore lists, settings
+# (home location + partner names), and notification history. Kept private.
+data/
+
+# Dependencies and build output
+node_modules/
+client/node_modules/
+client/dist/
+
+# Local editor/tooling
+.claude/

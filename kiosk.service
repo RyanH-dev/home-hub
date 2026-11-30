@@ -1,0 +1,25 @@
+# Home Hub kiosk — launches Chromium full-screen on the wall display at login.
+#
+# This is a *user* service (it needs the graphical session). Install with:
+#   mkdir -p ~/.config/systemd/user
+#   cp ~/home-hub/kiosk.service ~/.config/systemd/user/kiosk.service
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now kiosk
+#
+# Requires the Pi to auto-login to the desktop (raspi-config → System Options →
+# Boot / Auto Login → Desktop Autologin). kiosk-start.sh waits for both the hub
+# server and the graphical session before launching, so ordering is forgiving.
+
+[Unit]
+Description=Home Hub Chromium Kiosk
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/home/pi/home-hub/kiosk-start.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

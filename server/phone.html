@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Home Hub</title>
+  <!-- href updated in JS once partner is known so start_url is baked into the installed PWA -->
+  <link rel="manifest" href="/manifest.json" id="manifest-link" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Hub" />
+  <meta name="theme-color" content="#4F46E5" id="theme-meta" />
+  <style>
+    :root {
+      --bg:       #F7F4EE;
+      --surface:  #FFFFFF;
+      --ink:      #1A1A1A;
+      --muted:    #6B6560;
+      --faint:    #B8B4AD;
+      --accent:   #4F46E5;  /* overridden per-partner in JS */
+      --border:   #E8E4DA;
+      --green:    #16A34A;
+      --yellow:   #D97706;
+      --red:      #DC2626;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { height: 100%; background: var(--bg); }
+
+    body {
+      min-height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, sans-serif;
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+      overscroll-behavior-y: none;
+    }
+
+    /* ── Shell ── */
+    .app {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding-top:    env(safe-area-inset-top,    0px);
+      padding-bottom: env(safe-area-inset-bottom, 16px);
+    }
+
+    /* ── Header ── */
+    .header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(255,255,255,0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 3px solid var(--accent); /* coloured stripe = partner identity */
+      padding: 14px 20px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header-name {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--accent);
+      flex: 1;
+    }
+    .header-sub {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--faint);
+      display: block;
+      margin-top: 1px;
+    }
+
+    /* ── Status badge ── */
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .status.connected    { color: var(--green);  }
+    .status.connecting   { color: var(--yellow); }
+    .status.reconnecting { color: var(--yellow); }
+    .status.offline      { color: var(--red);    }
+    .status.connected    .status-dot { background: var(--green);  }
+    .status.connecting   .status-dot,
+    .status.reconnecting .status-dot { background: var(--yellow); animation: blink 1.2s ease-in-out infinite; }
+    .status.offline      .status-dot { background: var(--red);    }
+
+    @keyframes blink { 0%,100% { opacity:1; } 50% { opacity:0.2; } }
+
+    /* ── Clear button ── */
+    .clear-btn {
+      background: none;
+      border: 1.5px solid var(--border);
+      border-radius: 100px;
+      padding: 6px 14px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .clear-btn:active { background: var(--border); }
+
+    /* ── Card list ── */
+    .card-list {
+      flex: 1;
+      padding: 16px 16px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* ── Empty state ── */
+    .empty {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 48px 28px;
+      text-align: center;
+      color: var(--faint);
+      gap: 12px;
+    }
+    .empty-icon { font-size: 52px; line-height: 1; }
+    .empty-line { font-size: 15px; line-height: 1.65; }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 14px 12px 14px 16px;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.07), 0 4px 14px rgba(0,0,0,0.05);
+      touch-action: pan-y;
+      -webkit-user-select: none;
+      user-select: none;
+      will-change: transform;
+    }
+    .card.arriving {
+      animation: card-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    }
+    @keyframes card-in {
+      from { transform: translateX(56px); opacity: 0; }
+      to   { transform: translateX(0);    opacity: 1; }
+    }
+
+    .card-icon {
+      font-size: 28px;
+      line-height: 1;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .card-body { flex: 1; min-width: 0; }
+    .card-text {
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 1.35;
+      word-break: break-word;
+    }
+    .card-time {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 5px;
+      font-weight: 500;
+    }
+    .card-x {
+      background: none;
+      border: none;
+      color: var(--faint);
+      font-size: 24px;
+      line-height: 1;
+      padding: 0 4px;
+      cursor: pointer;
+      flex-shrink: 0;
+      border-radius: 6px;
+      -webkit-tap-highlight-color: transparent;
+      transition: color 0.15s;
+    }
+    .card-x:active { color: var(--ink); background: var(--border); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div>
+        <span class="header-name" id="header-name">Home Hub</span>
+        <span class="header-sub">Home Hub</span>
+      </div>
+      <div class="status connecting" id="status">
+        <span class="status-dot"></span>
+        <span id="status-label">Connecting</span>
+      </div>
+      <button class="clear-btn" id="clear-btn">Clear all</button>
+    </header>
+
+    <div class="card-list" id="card-list"></div>
+
+    <div class="empty" id="empty" hidden>
+      <span class="empty-icon">✈️</span>
+      <span class="empty-line" id="empty-text">
+        No notifications yet.<br>
+        Swipe right on the dashboard<br>to send items here.
+      </span>
+    </div>
+  </div>
+
+  <script>
+    'use strict';
+
+    // Token injected by server — never stored in a static file.
+    const TOKEN = '__NOTIFY_TOKEN__';
+
+    const TYPE_ICONS  = { grocery: '🛒', chore: '✅', task: '☑️', event: '📅', note: '📝' };
+    const PARTNER_COLORS = { a: '#4F46E5', b: '#E0634F' };
+    const CACHE_KEYS  = { a: 'hub-notifs-a-v1', b: 'hub-notifs-b-v1' };
+
+    // ── Determine partner from URL (?partner=a or ?partner=b, default a) ──────
+    const partner     = new URLSearchParams(location.search).get('partner') === 'b' ? 'b' : 'a';
+    const accentColor = PARTNER_COLORS[partner];
+    const CACHE_KEY   = CACHE_KEYS[partner];
+
+    // Apply partner colour to CSS and browser chrome
+    document.documentElement.style.setProperty('--accent', accentColor);
+    document.getElementById('theme-meta').content = accentColor;
+    document.getElementById('manifest-link').href = `/manifest.json?partner=${partner}`;
+
+    const $list   = document.getElementById('card-list');
+    const $empty  = document.getElementById('empty');
+    const $status = document.getElementById('status');
+    const $slabel = document.getElementById('status-label');
+    const $name   = document.getElementById('header-name');
+    const $etext  = document.getElementById('empty-text');
+    const $clear  = document.getElementById('clear-btn');
+
+    // ── Fetch partner names from server, then update UI ───────────────────────
+    fetch('/api/config')
+      .then(r => r.json())
+      .then(cfg => {
+        const name = partner === 'a' ? cfg.partnerA : cfg.partnerB;
+        $name.textContent = name + "'s Phone";
+        document.title    = name + "'s Hub";
+        $etext.innerHTML  =
+          'No notifications yet.<br>' +
+          'Swipe ' + (partner === 'a' ? 'right' : 'left') + ' on the dashboard<br>to send items here.';
+      })
+      .catch(() => {
+        $name.textContent = partner === 'a' ? 'Partner A' : 'Partner B';
+      });
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    function esc(s) {
+      return String(s)
+        .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function fmtTime(iso) {
+      const d   = new Date(iso);
+      const now = new Date();
+      const t   = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+      if (d.toDateString() === now.toDateString()) return t;
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' · ' + t;
+    }
+
+    // ── Cache ─────────────────────────────────────────────────────────────────
+
+    function cacheRead() {
+      try { return JSON.parse(localStorage.getItem(CACHE_KEY) || '[]'); } catch { return []; }
+    }
+    function cacheWrite(items) {
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify(items.slice(-50))); } catch {}
+    }
+    function cacheAdd(item) {
+      const all = cacheRead();
+      if (!all.some(i => i.id === item.id)) cacheWrite([...all, item]);
+    }
+    function cacheClear() { try { localStorage.removeItem(CACHE_KEY); } catch {} }
+
+    // ── Status ────────────────────────────────────────────────────────────────
+
+    function setStatus(cls, label) {
+      $status.className = 'status ' + cls;
+      $slabel.textContent = label;
+    }
+
+    // ── Empty state ───────────────────────────────────────────────────────────
+
+    function syncEmpty() { $empty.hidden = $list.children.length > 0; }
+
+    // ── Dismiss card ──────────────────────────────────────────────────────────
+
+    function dismissCard(card) {
+      card.style.transition = 'transform 0.22s ease-out, opacity 0.22s ease-out';
+      card.style.transform  = 'translateX(-110%)';
+      card.style.opacity    = '0';
+      setTimeout(() => { card.remove(); syncEmpty(); }, 240);
+    }
+
+    // ── Swipe-left to dismiss ─────────────────────────────────────────────────
+
+    function addSwipe(card) {
+      let sx, sy, active = false;
+
+      card.addEventListener('touchstart', e => {
+        sx = e.touches[0].clientX;
+        sy = e.touches[0].clientY;
+        active = true;
+        card.style.transition = 'none';
+      }, { passive: true });
+
+      card.addEventListener('touchmove', e => {
+        if (!active) return;
+        const dx = e.touches[0].clientX - sx;
+        const dy = Math.abs(e.touches[0].clientY - sy);
+        if (dy > 30 && dy > Math.abs(dx)) {
+          active = false;
+          card.style.transform = '';
+          card.style.opacity   = '';
+          return;
+        }
+        if (dx < 0) {
+          card.style.transform = `translateX(${dx}px)`;
+          card.style.opacity   = String(Math.max(0, 1 + dx / 180).toFixed(2));
+        }
+      }, { passive: true });
+
+      card.addEventListener('touchend', e => {
+        if (!active) return;
+        active = false;
+        const dx = e.changedTouches[0].clientX - sx;
+        if (dx < -80) {
+          dismissCard(card);
+        } else {
+          card.style.transition = 'transform 0.25s ease-out, opacity 0.25s ease-out';
+          card.style.transform  = '';
+          card.style.opacity    = '';
+        }
+      }, { passive: true });
+    }
+
+    // ── Make card element ─────────────────────────────────────────────────────
+
+    function makeCard(item, arriving) {
+      const div = document.createElement('div');
+      div.className  = 'card' + (arriving ? ' arriving' : '');
+      div.dataset.id = item.id;
+      div.innerHTML  =
+        `<span class="card-icon">${TYPE_ICONS[item.type] || '📝'}</span>` +
+        `<div class="card-body">` +
+          `<div class="card-text">${esc(item.text)}</div>` +
+          `<div class="card-time">${fmtTime(item.ts)}</div>` +
+        `</div>` +
+        `<button class="card-x" aria-label="Dismiss">×</button>`;
+      div.querySelector('.card-x').addEventListener('click', () => dismissCard(div));
+      addSwipe(div);
+      return div;
+    }
+
+    // ── Render list (newest at top) ───────────────────────────────────────────
+
+    function renderHistory(items) {
+      $list.innerHTML = '';
+      [...items].reverse().forEach(item => $list.appendChild(makeCard(item, false)));
+      syncEmpty();
+    }
+
+    function prependNew(item) {
+      $list.insertBefore(makeCard(item, true), $list.firstChild);
+      syncEmpty();
+      if (navigator.vibrate) navigator.vibrate(12);
+    }
+
+    // ── SSE with exponential-backoff reconnect ────────────────────────────────
+
+    let es = null;
+    let retryMs = 1000;
+    let isConnected = false;
+
+    function connect() {
+      if (es) { es.close(); es = null; }
+      setStatus('connecting', 'Connecting');
+
+      const params = new URLSearchParams({ partner });
+      if (TOKEN) params.set('token', TOKEN);
+      es = new EventSource('/notify/stream?' + params.toString());
+
+      es.onopen = () => {
+        isConnected = true;
+        retryMs = 1000;
+        setStatus('connected', 'Connected');
+      };
+
+      es.onmessage = e => {
+        try {
+          const msg = JSON.parse(e.data);
+          if (msg.type === 'history') {
+            renderHistory(msg.items);
+            msg.items.forEach(cacheAdd);
+          } else if (msg.type === 'notification') {
+            prependNew(msg);
+            cacheAdd(msg);
+          }
+        } catch {}
+      };
+
+      es.onerror = () => {
+        isConnected = false;
+        es.close(); es = null;
+        const secs = Math.round(retryMs / 1000);
+        setStatus('reconnecting', `Retry in ${secs}s`);
+        setTimeout(connect, retryMs);
+        retryMs = Math.min(retryMs * 2, 30_000);
+      };
+    }
+
+    // ── Clear all ─────────────────────────────────────────────────────────────
+
+    $clear.addEventListener('click', () => {
+      const cards = [...$list.children];
+      cards.forEach((c, i) => setTimeout(() => dismissCard(c), i * 40));
+      setTimeout(cacheClear, cards.length * 40 + 260);
+    });
+
+    // ── Reconnect when app comes to foreground ────────────────────────────────
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && !isConnected) { retryMs = 1000; connect(); }
+    });
+
+    // ── Boot: show cache while SSE loads ─────────────────────────────────────
+
+    const cached = cacheRead();
+    if (cached.length) renderHistory(cached);
+    syncEmpty();
+    connect();
+  </script>
+</body>
+</html>
